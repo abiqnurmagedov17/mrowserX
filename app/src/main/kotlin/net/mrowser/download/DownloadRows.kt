@@ -13,11 +13,18 @@ data class DownloadRowModel(
 /** Pure: combines kind, action, text and progress into a row. */
 object DownloadRows {
 
-    fun build(info: DownloadInfo, pageUrl: String?, speedBps: Long?, fileMissing: Boolean, nowMs: Long): DownloadRowModel =
+    fun build(
+        info: DownloadInfo,
+        pageUrl: String?,
+        speedBps: Long?,
+        fileMissing: Boolean,
+        nowMs: Long,
+        etaSeconds: Long? = null,
+    ): DownloadRowModel =
         DownloadRowModel(
             info = info,
             kind = DownloadActions.kind(info.name, info.mimeType),
-            detail = DownloadText.detail(info, DownloadText.sourceHost(pageUrl, info.url), speedBps, fileMissing, nowMs),
+            detail = DownloadText.detail(info, DownloadText.sourceHost(pageUrl, info.url), speedBps, fileMissing, nowMs, etaSeconds),
             progress = if (info.isActive) DownloadList.percent(info.bytesSoFar, info.totalBytes) else null,
             primary = DownloadActions.primary(info, fileMissing),
             fileMissing = fileMissing,

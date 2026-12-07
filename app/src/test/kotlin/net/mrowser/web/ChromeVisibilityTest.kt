@@ -9,29 +9,54 @@ class ChromeVisibilityTest {
 
     @Test fun `reveal at top shows the bar`() {
         assertEquals(State.VISIBLE, ChromeVisibility.reduce(State.HIDDEN, Event.RevealRequested(atTop = true)))
+        assertEquals(State.VISIBLE, ChromeVisibility.reduce(State.TAB, Event.RevealRequested(atTop = true)))
     }
 
-    @Test fun `reveal away from top keeps it hidden`() {
+    @Test fun `reveal away from top changes nothing`() {
         assertEquals(State.HIDDEN, ChromeVisibility.reduce(State.HIDDEN, Event.RevealRequested(atTop = false)))
+        assertEquals(State.TAB, ChromeVisibility.reduce(State.TAB, Event.RevealRequested(atTop = false)))
     }
 
-    @Test fun `page interaction hides a visible bar`() {
-        assertEquals(State.HIDDEN, ChromeVisibility.reduce(State.VISIBLE, Event.PageInteracted))
+    @Test fun `the tab brings the bar back`() {
+        assertEquals(State.VISIBLE, ChromeVisibility.reduce(State.TAB, Event.ShowRequested))
     }
 
-    @Test fun `interaction keeps a visible bar visible`() {
-        assertEquals(State.VISIBLE, ChromeVisibility.reduce(State.VISIBLE, Event.Interacted))
+    @Test fun `hiding the bar leaves the tab`() {
+        assertEquals(State.TAB, ChromeVisibility.reduce(State.VISIBLE, Event.HideRequested))
     }
 
-    @Test fun `events other than reveal do nothing while hidden`() {
-        assertEquals(State.HIDDEN, ChromeVisibility.reduce(State.HIDDEN, Event.Interacted))
+    @Test fun `hiding is a no-op unless the bar is up`() {
+        assertEquals(State.TAB, ChromeVisibility.reduce(State.TAB, Event.HideRequested))
+        assertEquals(State.HIDDEN, ChromeVisibility.reduce(State.HIDDEN, Event.HideRequested))
+    }
+
+    // The point of the v5 change: the page can no longer put the bar away, however the
+    // user interacts with it. Only the user's own hide (or an overlay) can.
+    @Test fun `page interaction never hides the bar`() {
+        assertEquals(State.VISIBLE, ChromeVisibility.reduce(State.VISIBLE, Event.PageInteracted))
+        assertEquals(State.TAB, ChromeVisibility.reduce(State.TAB, Event.PageInteracted))
         assertEquals(State.HIDDEN, ChromeVisibility.reduce(State.HIDDEN, Event.PageInteracted))
-        assertEquals(State.HIDDEN, ChromeVisibility.reduce(State.HIDDEN, Event.Dismissed))
     }
 
-    // An overlay (home, history, settings) is opening over the page: a bar left visible under
-    // it stays in the window-global focus search and pulls D-pad focus out from behind it.
-    @Test fun `dismissal hides a visible bar`() {
+    @Test fun `interaction with the bar itself changes nothing`() {
+        assertEquals(State.VISIBLE, ChromeVisibility.reduce(State.VISIBLE, Event.Interacted))
+        assertEquals(State.TAB, ChromeVisibility.reduce(State.TAB, Event.Interacted))
+        assertEquals(State.HIDDEN, ChromeVisibility.reduce(State.HIDDEN, Event.Interacted))
+    }
+
+    @Test fun `a page shown applies the persisted choice`() {
+        assertEquals(State.VISIBLE, ChromeVisibility.reduce(State.HIDDEN, Event.PageShown(userHidden = false)))
+        assertEquals(State.TAB, ChromeVisibility.reduce(State.HIDDEN, Event.PageShown(userHidden = true)))
+        assertEquals(State.VISIBLE, ChromeVisibility.reduce(State.TAB, Event.PageShown(userHidden = false)))
+        assertEquals(State.TAB, ChromeVisibility.reduce(State.VISIBLE, Event.PageShown(userHidden = true)))
+    }
+
+    // An overlay (home, history, settings) is opening over the page: bar and tab left
+    // visible under it stay in the window-global focus search and pull D-pad focus out
+    // from behind it.
+    @Test fun `dismissal hides bar and tab alike`() {
         assertEquals(State.HIDDEN, ChromeVisibility.reduce(State.VISIBLE, Event.Dismissed))
+        assertEquals(State.HIDDEN, ChromeVisibility.reduce(State.TAB, Event.Dismissed))
+        assertEquals(State.HIDDEN, ChromeVisibility.reduce(State.HIDDEN, Event.Dismissed))
     }
 }

@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
@@ -14,6 +15,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.text.Editable
+import android.text.InputType
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.TextWatcher
@@ -33,12 +35,14 @@ import android.webkit.WebView
 import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import java.io.File
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import net.mrowser.adblock.AdBlocker
+import net.mrowser.data.AppLanguage
 import net.mrowser.data.DefaultFavorites
 import net.mrowser.data.DocumentPicker
 import net.mrowser.data.Favorite
@@ -58,11 +62,15 @@ import net.mrowser.download.DownloadSpec
 import net.mrowser.download.DownloadText
 import net.mrowser.download.Downloader
 import net.mrowser.download.DownloadsButton
+import net.mrowser.download.engine.EngineDownload
+import net.mrowser.download.engine.SftpCredentials
+import net.mrowser.download.engine.SftpUrl
 import net.mrowser.download.DownloadsController
 import net.mrowser.download.DownloadsSnapshot
 import net.mrowser.download.DownloadsView
 import net.mrowser.download.JsonDownloadsStore
 import net.mrowser.handoff.HandoffController
+import net.mrowser.home.AboutView
 import net.mrowser.home.DestructiveButton
 import net.mrowser.home.FavoriteDialog
 import net.mrowser.home.HistoryView
@@ -121,10 +129,12 @@ class MainActivity : Activity() {
     private lateinit var historyView: HistoryView
     private lateinit var settings: JsonSettingsStore
     private lateinit var settingsView: SettingsView
+    private lateinit var aboutView: AboutView
     private lateinit var pageErrorView: PageErrorView
     private lateinit var externalLinks: ExternalIntentLauncher
     private lateinit var updates: UpdateController
     private lateinit var updateIo: ExecutorService
+
     private lateinit var downloads: DownloadsController
     private lateinit var downloadChip: View
     private lateinit var downloadChipLabel: TextView
@@ -289,6 +299,16 @@ class MainActivity : Activity() {
         }
     }
 
+    /**
+     * Installs the chosen display language before anything is inflated: the locale lives
+     * in the context's configuration, so it has to wrap the base context here. The store
+     * is read straight from its file — the activity's own fields are not built yet.
+     */
+    override fun attachBaseContext(newBase: Context) {
+        val stored = JsonSettingsStore(File(newBase.filesDir, "settings.json"))
+        super.attachBaseContext(AppLanguage.wrap(newBase, stored.get().language))
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -305,9 +325,11 @@ class MainActivity : Activity() {
         homeView = findViewById(R.id.homeView)
         historyView = findViewById(R.id.historyView)
         settingsView = findViewById(R.id.settingsView)
+        aboutView = findViewById(R.id.aboutView)
         downloadsView = findViewById(R.id.downloadsView)
         pageErrorView = findViewById(R.id.pageErrorView)
         val bar = findViewById<View>(R.id.chromeBar)
+        val chromeTab = findViewById<View>(R.id.chromeTab)
         val backButton = findViewById<ImageButton>(R.id.backButton)
         val reloadButton = findViewById<ImageButton>(R.id.reloadButton)
         favoriteButton = findViewById(R.id.favoriteButton)
@@ -415,7 +437,7 @@ class MainActivity : Activity() {
             activity = this,
             container = layout,
             onEnter = { pageMenu.dismiss(); chrome.dismiss(); playChip.visibility = View.GONE; refreshDownloadChip(); layout.invalidate() },
-            onExit = { refreshDownloadChip(); layout.invalidate() },
+            onExit = { applyChromeForPage(); refreshDownloadChip(); layout.invalidate() },
             onTitle = { url, title -> recordHistory(url, title) },
             onPopupBlocked = { Toast.makeText(this, R.string.popup_blocked, Toast.LENGTH_SHORT).show() },
             isBlockedPopup = { url -> adBlocker.isBlockedPopup(url) },
@@ -437,8 +459,11 @@ class MainActivity : Activity() {
             store = JsonDownloadsStore(File(filesDir, "downloads.json")),
             isPageOpen = { downloadsView.visibility == View.VISIBLE },
             onSnapshot = ::renderDownloads,
-            handler = uiHandler
+            handler = uiHandler,
+            threadsProvider = { settings.get().downloadThreads }
         )
+        // A resumed SFTP download whose password the session lost asks for it here.
+        downloads.sftpPasswordPrompt = { record, answer -> promptSftpPassword(record, answer) }
         webView.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
@@ -461,11 +486,21 @@ class MainActivity : Activity() {
         desktopUa = DesktopUserAgent.from(defaultUa)
         uaDesktop = false
 
-        chrome = ChromeController(bar, urlInput, webView)
+        chrome = ChromeController(bar, chromeTab, urlInput, webView)
+        // The user's own hide/show of the bar is a persisted choice; summoning it
+        // (MENU / BACK hold) and overlay dismissals are not.
+        chrome.onUserChoice = { hidden ->
+            val s = settings.get()
+            if (s.chromeBarHidden != hidden) settings.update(s.copy(chromeBarHidden = hidden))
+        }
+        chromeTab.setOnClickListener { chrome.showByUser() }
+        findViewById<ImageButton>(R.id.hideBarButton).setOnClickListener { chrome.hideByUser() }
         val cursor = CursorController(webView, { settings.get().cursorSpeed.multiplier }) { layout.invalidate() }
         layout.webView = webView
         layout.cursor = cursor
         layout.chrome = chrome
+        layout.chromeTab = chromeTab
+        layout.onChromeTabClick = { chrome.showByUser() }
         layout.playChip = playChip
         layout.onChipClick = { handoff.play() }
         layout.downloadChip = downloadChip
@@ -532,6 +567,11 @@ class MainActivity : Activity() {
         )
         settingsView.bind(settings) { adBlocker.list }
         settingsView.bindFavorites(onExport = ::exportFavorites, onImport = ::importFavorites)
+        settingsView.bindAbout { showAbout() }
+        aboutView.bind(
+            onOpenLink = { url -> openAboutLink(url) },
+            onCheckUpdates = ::checkUpdatesFromAbout
+        )
         pageErrorView.bind(onRetry = ::retryFromError, onBack = ::backFromError, onHome = ::closeToHome)
         // Focus that drops onto the page while the error screen owns it (the WebView took it back
         // after a certificate error from home, on the TV) is put back at once, rather than
@@ -652,7 +692,7 @@ class MainActivity : Activity() {
     }
 
     /** Show exactly one overlay at a time: a second VISIBLE overlay steals window-global
-     *  D-pad focus (focus search can't move past it), so every transition hides all four
+     *  D-pad focus (focus search can't move past it), so every transition hides all five
      *  first, then the caller shows the one it wants (or none, for openUrl). The address bar
      *  goes too: left up under an overlay, its buttons sit in the same focus search — the
      *  capsule's right-hand cluster is level with home's History and settings buttons, so
@@ -664,6 +704,7 @@ class MainActivity : Activity() {
         historyView.hide()
         downloadsView.hide()
         settingsView.hide()
+        aboutView.hide()
         pageErrorView.hide()
         refreshDownloadChip()
     }
@@ -675,12 +716,13 @@ class MainActivity : Activity() {
         downloadsVisible = downloadsView.visibility == View.VISIBLE,
         homeVisible = homeView.visibility == View.VISIBLE,
         errorVisible = pageErrorView.visibility == View.VISIBLE,
-        focus = focusZone()
+        focus = focusZone(),
+        aboutVisible = aboutView.visibility == View.VISIBLE
     ) == OverlayFocus.Zone.ERROR
 
     private fun overlayVisible(): Boolean = homeView.visibility == View.VISIBLE ||
         historyView.visibility == View.VISIBLE || downloadsView.visibility == View.VISIBLE ||
-        settingsView.visibility == View.VISIBLE
+        settingsView.visibility == View.VISIBLE || aboutView.visibility == View.VISIBLE
 
     private fun isWebUrl(url: String): Boolean =
         url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true)
@@ -746,6 +788,7 @@ class MainActivity : Activity() {
         }
         val retry = ErrorNavigation.retry(errorFacts(url))
         hidePageError()
+        applyChromeForPage()
         when (retry) {
             ErrorNavigation.Retry.RELOAD -> reloadPage(url)
             ErrorNavigation.Retry.LOAD_FAILED_URL -> loadPage(url)
@@ -760,10 +803,12 @@ class MainActivity : Activity() {
         when (back) {
             ErrorNavigation.Back.UNCOVER -> {
                 hidePageError()
+                applyChromeForPage()
                 layout.requestFocus()
             }
             ErrorNavigation.Back.GO_BACK -> {
                 hidePageError()
+                applyChromeForPage()
                 startLoad(null)
                 goBackByUser()
             }
@@ -806,6 +851,11 @@ class MainActivity : Activity() {
     }
 
     private fun openUrl(url: String) {
+        // An sftp:// link is not a page: it is a download, asked for credentials first.
+        if (SftpUrl.isSftp(url)) {
+            promptSftpDownload(url, fromHome = homeView.visibility == View.VISIBLE)
+            return
+        }
         hideAllOverlays()
         layout.requestFocus()
         clearHistoryOnLoad = true
@@ -814,8 +864,117 @@ class MainActivity : Activity() {
         // The user's own navigation to a file link is never held back by a decline on the last page.
         downloadOffers.reset()
         loadPage(url)
-        chrome.onPageInteracted()
+        applyChromeForPage()
         showNavHintOnce()
+    }
+
+    /** The page is the surface again: the address bar (or its show-tab) takes the state
+     *  the user last chose for it. It never appears or disappears on its own otherwise. */
+    private fun applyChromeForPage() {
+        chrome.applyForPage(settings.get().chromeBarHidden)
+    }
+
+    /**
+     * The credential dialog for an `sftp://` link from an address field: the server's
+     * file is downloaded by the engine (see [net.mrowser.download.engine.SftpDownloader]),
+     * never loaded as a page. The password goes to the session-only [SftpCredentials];
+     * the record keeps a link without one.
+     */
+    private fun promptSftpDownload(url: String, fromHome: Boolean) {
+        val target = SftpUrl.parse(url)
+        if (target == null) {
+            Toast.makeText(this, R.string.sftp_invalid, Toast.LENGTH_LONG).show()
+            return
+        }
+        val builder = AlertDialog.Builder(this)
+        val userField = EditText(builder.context).apply {
+            setText(target.username ?: "")
+            setHint(R.string.sftp_username_hint)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        }
+        val passwordField = EditText(builder.context).apply {
+            if (!target.password.isNullOrEmpty()) setText(target.password)
+            setHint(R.string.sftp_password_hint)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        builder
+            .setTitle(R.string.sftp_title)
+            .setMessage(getString(R.string.sftp_message, target.fileName, target.host))
+            .setView(sftpPanel(userField, passwordField))
+            .setPositiveButton(R.string.download_action) { _, _ ->
+                val username = userField.text.toString().trim()
+                if (username.isEmpty()) {
+                    Toast.makeText(this, R.string.sftp_needs_username, Toast.LENGTH_LONG).show()
+                    return@setPositiveButton
+                }
+                val effective = target.copy(username = username, password = null)
+                val password = passwordField.text.toString().toCharArray()
+                ensureStoragePermission { granted ->
+                    if (!granted) {
+                        Toast.makeText(this, R.string.download_storage_denied, Toast.LENGTH_LONG).show()
+                        return@ensureStoragePermission
+                    }
+                    SftpCredentials.put(effective, password)
+                    val spec = DownloadSpec(effective.toUrl(), target.fileName, null, emptyMap())
+                    if (downloads.start(spec, null) == null) {
+                        Toast.makeText(this, R.string.download_failed_to_start, Toast.LENGTH_LONG).show()
+                    } else {
+                        showDownloads(fromHome)
+                    }
+                }
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    /**
+     * Resume's half of an SFTP download whose password the session no longer holds
+     * (passwords are never stored): asks for it, and answers the controller's callback
+     * exactly once — with the password, or null when the user backed out.
+     */
+    private fun promptSftpPassword(record: EngineDownload, answer: (CharArray?) -> Unit) {
+        val target = SftpUrl.parse(record.url)
+        val builder = AlertDialog.Builder(this)
+        val passwordField = EditText(builder.context).apply {
+            setHint(R.string.sftp_password_hint)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        var answered = false
+        val respond: (CharArray?) -> Unit = { password ->
+            if (!answered) {
+                answered = true
+                answer(password)
+            }
+        }
+        builder
+            .setTitle(R.string.sftp_title)
+            .setMessage(
+                getString(
+                    R.string.sftp_password_message,
+                    target?.username ?: "",
+                    target?.host ?: record.url,
+                )
+            )
+            .setView(sftpPanel(null, passwordField))
+            .setPositiveButton(R.string.download_resume) { _, _ ->
+                val password = passwordField.text.toString()
+                respond(if (password.isEmpty()) null else password.toCharArray())
+            }
+            .setNegativeButton(R.string.cancel) { _, _ -> respond(null) }
+            .setOnCancelListener { respond(null) }
+            .show()
+    }
+
+    /** The stacked fields of an SFTP credential dialog, built from the dialog's own
+     *  (themed) context, as dialog panels must be. */
+    private fun sftpPanel(userField: EditText?, passwordField: EditText): LinearLayout {
+        val panel = LinearLayout(AlertDialog.Builder(this).context)
+        panel.orientation = LinearLayout.VERTICAL
+        val pad = (20 * resources.displayMetrics.density).toInt()
+        panel.setPadding(pad, pad / 2, pad, 0)
+        if (userField != null) panel.addView(userField)
+        panel.addView(passwordField)
+        return panel
     }
 
     /**
@@ -970,6 +1129,47 @@ class MainActivity : Activity() {
         refreshDownloadChip()
     }
 
+    /** The About screen, from the Settings overlay's About row; BACK returns to Settings. */
+    private fun showAbout() {
+        hideAllOverlays()
+        aboutView.show()
+        refreshDownloadChip()
+    }
+
+    /**
+     * The About screen's Check for updates: the app's one update channel, asked now
+     * rather than when due. An available release goes to the same dialog the home
+     * banner opens (and refreshes that banner); the About status line records the
+     * outcome either way.
+     */
+    private fun checkUpdatesFromAbout() {
+        aboutView.showChecking()
+        updates.checkNow { result ->
+            when (result) {
+                is UpdateController.CheckResult.Available -> {
+                    aboutView.showUpdateAvailable(result.release.version)
+                    homeView.showUpdate(result.release)
+                    UpdateDialog.show(
+                        this, result.release, ::ensureStoragePermission, ::openObtainium,
+                        onEnqueued = { downloads.kick() }
+                    )
+                }
+                UpdateController.CheckResult.UpToDate -> aboutView.showUpToDate()
+                UpdateController.CheckResult.Failed -> aboutView.showCheckFailed()
+            }
+        }
+    }
+
+    /** An About link (the fork / upstream repositories) opens in another app, not in this
+     *  browser: it is a source link, not a page to browse. */
+    private fun openAboutLink(url: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (e: ActivityNotFoundException) {
+            Toast.makeText(this, R.string.no_app_for_link, Toast.LENGTH_LONG).show()
+        }
+    }
+
     private fun showHistory(fromHome: Boolean) {
         historyFromHome = fromHome
         hideAllOverlays()
@@ -1064,7 +1264,6 @@ class MainActivity : Activity() {
     }
 
     @Deprecated("Deprecated in Java")
-    @Suppress("DEPRECATION")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != REQ_IMPORT_FAVORITES) return
@@ -1319,7 +1518,9 @@ class MainActivity : Activity() {
 
     /** The shield's badge: this page's blocked count, hidden at zero. */
     private fun showBlockedCount(n: Int) {
-        adBlockCount.text = n.toString()
+        // Locale-grouped, like the Settings list count: the badge is a number a user
+        // reads, not a debug value, so it formats the way their language formats numbers.
+        adBlockCount.text = java.text.NumberFormat.getIntegerInstance().format(n)
         adBlockCount.visibility = if (n == 0) View.GONE else View.VISIBLE
         adBlockButton.contentDescription = if (n == 0) {
             getString(R.string.ad_block_button)
@@ -1381,7 +1582,9 @@ class MainActivity : Activity() {
     }
 
     /** Service-worker fetches bypass WebViewClient.shouldInterceptRequest entirely, so they need
-     *  their own intercept hook. Kept out of onCreate — see the call site there. */
+     *  their own intercept hook. Kept out of onCreate — see the call site there. The
+     *  annotation states what both call sites already guard: API 24+ only. */
+    @android.annotation.TargetApi(Build.VERSION_CODES.N)
     private fun registerServiceWorkerAdBlock() {
         ServiceWorkerController.getInstance().setServiceWorkerClient(object : ServiceWorkerClient() {
             override fun shouldInterceptRequest(request: WebResourceRequest): WebResourceResponse? =
@@ -1390,6 +1593,7 @@ class MainActivity : Activity() {
     }
 
     /** Counterpart to [registerServiceWorkerAdBlock]; see [onDestroy]. */
+    @android.annotation.TargetApi(Build.VERSION_CODES.N)
     private fun unregisterServiceWorkerAdBlock() {
         ServiceWorkerController.getInstance().setServiceWorkerClient(null)
     }
@@ -1408,10 +1612,12 @@ class MainActivity : Activity() {
                 downloadsVisible = downloadsView.visibility == View.VISIBLE,
                 homeVisible = homeView.visibility == View.VISIBLE,
                 errorVisible = pageErrorView.visibility == View.VISIBLE,
-                focus = focusZone()
+                focus = focusZone(),
+                aboutVisible = aboutView.visibility == View.VISIBLE
             )
             val recovered = when (target) {
                 OverlayFocus.Zone.SETTINGS -> settingsView.restoreFocus()
+                OverlayFocus.Zone.ABOUT -> aboutView.restoreFocus()
                 OverlayFocus.Zone.HISTORY -> historyView.restoreFocus()
                 OverlayFocus.Zone.DOWNLOADS -> downloadsView.restoreFocus()
                 OverlayFocus.Zone.HOME -> homeView.restoreFocus()
@@ -1424,7 +1630,7 @@ class MainActivity : Activity() {
         return super.dispatchKeyEvent(event)
     }
 
-    /** Which of the six subtrees currently holds D-pad focus, for [OverlayFocus]. */
+    /** Which of the seven subtrees currently holds D-pad focus, for [OverlayFocus]. */
     private fun focusZone(): OverlayFocus.Zone = zoneOf(currentFocus)
 
     private fun zoneOf(view: View?): OverlayFocus.Zone {
@@ -1432,6 +1638,7 @@ class MainActivity : Activity() {
         while (v != null) {
             when (v) {
                 settingsView -> return OverlayFocus.Zone.SETTINGS
+                aboutView -> return OverlayFocus.Zone.ABOUT
                 historyView -> return OverlayFocus.Zone.HISTORY
                 downloadsView -> return OverlayFocus.Zone.DOWNLOADS
                 homeView -> return OverlayFocus.Zone.HOME
@@ -1446,6 +1653,11 @@ class MainActivity : Activity() {
     @Suppress("DEPRECATION")
     override fun onBackPressed() {
         when {
+            // About sits over Settings (it is reached from there), so BACK returns to it.
+            aboutView.visibility == View.VISIBLE -> {
+                aboutView.hide()
+                settingsView.show()
+            }
             settingsView.visibility == View.VISIBLE -> {
                 settingsView.hide()
                 showHome()
@@ -1456,14 +1668,20 @@ class MainActivity : Activity() {
                 // Return to wherever history was opened from. Back on the page, a load that failed
                 // meanwhile has put the error screen up, and that takes the D-pad.
                 if (historyFromHome) showHome()
-                else if (!pageErrorView.restoreFocus()) layout.requestFocus()
+                else if (!pageErrorView.restoreFocus()) {
+                    applyChromeForPage()
+                    layout.requestFocus()
+                }
             }
             downloadsView.visibility == View.VISIBLE -> {
                 downloadsView.hide()
                 refreshDownloadChip()
                 // Back to where it was opened from, as for History.
                 if (downloadsFromHome) showHome()
-                else if (!pageErrorView.restoreFocus()) layout.requestFocus()
+                else if (!pageErrorView.restoreFocus()) {
+                    applyChromeForPage()
+                    layout.requestFocus()
+                }
             }
             homeView.visibility == View.VISIBLE -> confirmExit()
             pageErrorView.visibility == View.VISIBLE -> backFromError()
@@ -1506,7 +1724,7 @@ class MainActivity : Activity() {
         private const val MAX_ERROR_FOCUS_RESEATS = 3
         private const val REQ_STORAGE = 101
         private const val REQ_IMPORT_FAVORITES = 102
-        private const val OBTAINIUM_ADD_URL = "obtainium://add/https://github.com/m-salehi-v/mrowser"
+        private const val OBTAINIUM_ADD_URL = "obtainium://add/https://github.com/abiqnurmagedov17/mrowserX"
         private const val OBTAINIUM_URL = "https://github.com/ImranR98/Obtainium"
 
         /**

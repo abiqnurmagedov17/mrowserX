@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The home settings gear's tint, resolved from the button's own state: dark on the white
+     focused/pressed circle (settings_circle_bg), the bar icons' light colour at rest. This
+     replaces a hand-driven tint swap in HomeView, which set a single-colour tint list on
+     focus changes and left the gear dark on the dark resting circle. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_focused="true" android:color="@color/on_focus_fill" />
+    <item android:state_pressed="true" android:color="@color/on_focus_fill" />
+    <item android:color="@color/bar_icon" />
+</selector>

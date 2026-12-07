@@ -111,4 +111,27 @@ class OverlayFocusTest {
         assertEquals(Zone.HISTORY, target(history = true, downloads = true, focus = Zone.DOWNLOADS))
         assertEquals(Zone.DOWNLOADS, target(downloads = true, home = true, error = true, focus = Zone.HOME))
     }
+
+    private fun aboutTarget(settings: Boolean = false, focus: Zone) = OverlayFocus.recoveryTarget(
+        settingsVisible = settings, historyVisible = false, downloadsVisible = false,
+        homeVisible = false, errorVisible = false, focus = focus, aboutVisible = true
+    )
+
+    @Test fun `the about screen owns focus while it is up`() {
+        assertEquals(Zone.ABOUT, aboutTarget(focus = Zone.PAGE))
+        assertEquals(Zone.ABOUT, aboutTarget(focus = Zone.SETTINGS))
+    }
+
+    @Test fun `focus already on the about screen needs no recovery`() {
+        assertNull(aboutTarget(focus = Zone.ABOUT))
+    }
+
+    /** About is reached from Settings, so a transient double-visible state goes to Settings. */
+    @Test fun `settings outranks about`() {
+        assertEquals(Zone.SETTINGS, aboutTarget(settings = true, focus = Zone.ABOUT))
+    }
+
+    @Test fun `focus left on the about screen after it closed returns to the page`() {
+        assertEquals(Zone.PAGE, target(focus = Zone.ABOUT))
+    }
 }

@@ -1,5 +1,6 @@
 package net.mrowser.home
 
+import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
 import android.util.AttributeSet
@@ -10,6 +11,7 @@ import android.widget.TextView
 import java.text.NumberFormat
 import net.mrowser.R
 import net.mrowser.adblock.BlockList
+import net.mrowser.data.AppLanguage
 import net.mrowser.data.CursorSpeed
 import net.mrowser.data.Settings
 import net.mrowser.data.SettingsRepository
@@ -17,7 +19,7 @@ import net.mrowser.web.SearchEngine
 import net.mrowser.web.SiteSettings
 
 /** Settings overlay: auto-open, display-mode matching, search engine, desktop-by-default, pop-up blocker, ad blocker, cursor speed,
- *  block-list info, favorites export/import. */
+ *  language picker, block-list info, favorites export/import, and the About row. */
 class SettingsView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null
@@ -31,10 +33,16 @@ class SettingsView @JvmOverloads constructor(
     private val adsRow: View
     private val searchRow: View
     private val cursorRow: View
+    private val languageRow: View
+    private val threadsRow: View
     private val listsRow: View
+    private val aboutRow: View
     private val searchValue: TextView
     private val cursorValue: TextView
+    private val languageValue: TextView
+    private val threadsValue: TextView
     private val listsValue: TextView
+    private val aboutValue: TextView
 
     private var repository: SettingsRepository? = null
     private var blockList: () -> BlockList = { BlockList.EMPTY }
@@ -42,6 +50,9 @@ class SettingsView @JvmOverloads constructor(
     // The file work needs the Activity (permissions, the picker's result), so it lives there.
     private var onExportFavorites: () -> Unit = {}
     private var onImportFavorites: () -> Unit = {}
+
+    // The About screen is its own overlay; swapping overlays is the Activity's job.
+    private var onAbout: () -> Unit = {}
 
     init {
         LayoutInflater.from(context).inflate(R.layout.settings_view, this, true)
@@ -53,10 +64,16 @@ class SettingsView @JvmOverloads constructor(
         adsRow = findViewById(R.id.settingsAdsRow)
         searchRow = findViewById(R.id.settingsSearchRow)
         cursorRow = findViewById(R.id.settingsCursorRow)
+        languageRow = findViewById(R.id.settingsLanguageRow)
+        threadsRow = findViewById(R.id.settingsThreadsRow)
         listsRow = findViewById(R.id.settingsListsRow)
+        aboutRow = findViewById(R.id.settingsAboutRow)
         searchValue = findViewById(R.id.settingsSearchValue)
         cursorValue = findViewById(R.id.settingsCursorValue)
+        languageValue = findViewById(R.id.settingsLanguageValue)
+        threadsValue = findViewById(R.id.settingsThreadsValue)
         listsValue = findViewById(R.id.settingsListsValue)
+        aboutValue = findViewById(R.id.settingsAboutValue)
 
         autoOpenRow.setOnClickListener { toggleAutoOpen() }
         frameRateRow.setOnClickListener { toggleMatchFrameRate() }
@@ -66,7 +83,10 @@ class SettingsView @JvmOverloads constructor(
         adsRow.setOnClickListener { toggleBlockAds() }
         searchRow.setOnClickListener { pickSearchEngine() }
         cursorRow.setOnClickListener { pickCursor() }
+        languageRow.setOnClickListener { pickLanguage() }
+        threadsRow.setOnClickListener { pickDownloadThreads() }
         listsRow.setOnClickListener { showLists() }
+        aboutRow.setOnClickListener { onAbout() }
         findViewById<View>(R.id.settingsExportRow).setOnClickListener { onExportFavorites() }
         findViewById<View>(R.id.settingsImportRow).setOnClickListener { onImportFavorites() }
     }
@@ -81,6 +101,13 @@ class SettingsView @JvmOverloads constructor(
         onExportFavorites = onExport
         onImportFavorites = onImport
     }
+
+    fun bindAbout(onAbout: () -> Unit) {
+        this.onAbout = onAbout
+    }
+
+    /** Re-draw after the Activity changed a setting behind this view. */
+    fun refresh() = render()
 
     fun show() {
         visibility = View.VISIBLE
@@ -109,8 +136,16 @@ class SettingsView @JvmOverloads constructor(
         showToggle(adsRow, R.string.block_ads_title, s.blockAds)
         searchValue.text = s.searchEngine.label
         cursorValue.setText(cursorLabelRes(s.cursorSpeed))
+        languageValue.text = languageLabel(s.language)
+        threadsValue.text = threadsLabel(s.downloadThreads)
         listsValue.text = grouped(blockList().size)
+        aboutValue.text = versionName()
     }
+
+    /** This install's version name ("1.5.0"), for the About row; blank if it can't be read. */
+    private fun versionName(): String = runCatching {
+        context.packageManager.getPackageInfo(context.packageName, 0).versionName
+    }.getOrNull().orEmpty()
 
     /** The row is activated for "on"; its switch copies the row's state (activated, and focused
      *  for the lighter off track), and the row, the only focus target, says "On"/"Off". */
@@ -189,6 +224,58 @@ class SettingsView @JvmOverloads constructor(
             }
             .show()
     }
+
+    /**
+     * The language picker. The rows after "System default" are endonyms (each language's
+     * own name for itself, from [AppLanguage]) so the row a user is hunting for reads the
+     * same whatever language the UI is currently in. A pick recreates the activity: the
+     * locale is installed in `attachBaseContext`, so only a fresh activity picks it up —
+     * and the user sees the whole UI change language at once, which is the confirmation.
+     */
+    private fun pickLanguage() {
+        val codes = AppLanguage.CODES
+        val labels = codes.map { code ->
+            if (code == AppLanguage.SYSTEM) context.getString(R.string.language_system)
+            else AppLanguage.CHOICES.first { it.code == code }.endonym
+        }.toTypedArray()
+        // Single-choice, as pickSearchEngine: the current language carries the checked dot.
+        AlertDialog.Builder(context)
+            .setTitle(R.string.language_title)
+            .setSingleChoiceItems(labels, codes.indexOf(current().language)) { dialog, which ->
+                val picked = codes[which]
+                dialog.dismiss()
+                if (picked == current().language) return@setSingleChoiceItems
+                repository?.update(current().copy(language = picked))
+                (context as? Activity)?.recreate()
+            }
+            .show()
+    }
+
+    /** The Language row's value: the current choice's own name for itself. */
+    private fun languageLabel(code: String): String =
+        if (code == AppLanguage.SYSTEM) context.getString(R.string.language_system)
+        else AppLanguage.CHOICES.firstOrNull { it.code == code }?.endonym
+            ?: context.getString(R.string.language_system)
+
+    private fun pickDownloadThreads() {
+        val options = Settings.DOWNLOAD_THREAD_CHOICES
+        val labels = options.map { threadsLabel(it) }.toTypedArray()
+        // Single-choice, as pickCursor: the current count carries the checked dot.
+        AlertDialog.Builder(context)
+            .setTitle(R.string.download_threads_title)
+            .setSingleChoiceItems(labels, options.indexOf(current().downloadThreads)) { dialog, which ->
+                repository?.update(current().copy(downloadThreads = options[which]))
+                render()
+                dialog.dismiss()
+            }
+            .show()
+    }
+
+    private fun threadsLabel(count: Int): String =
+        context.getString(
+            if (count == 1) R.string.download_thread_value else R.string.download_threads_value,
+            count
+        )
 
     /** A domain count with the locale's grouping: "92,745", not "92745". */
     private fun grouped(n: Int): String = NumberFormat.getIntegerInstance().format(n)

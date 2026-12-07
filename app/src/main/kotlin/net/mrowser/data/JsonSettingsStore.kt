@@ -14,7 +14,14 @@ class JsonSettingsStore(private val file: File) : SettingsRepository {
     // until relaunch.
     @Volatile
     private var current: Settings =
-        if (file.exists()) SettingsJson.fromJson(file.readText()) else Settings()
+        // A file that exists but cannot be read (a torn write from a killed process, a
+        // filesystem error) must not crash startup: defaults, as the update and
+        // downloads stores already read theirs.
+        if (file.exists()) {
+            runCatching { SettingsJson.fromJson(file.readText()) }.getOrDefault(Settings())
+        } else {
+            Settings()
+        }
 
     private val io = Executors.newSingleThreadExecutor()
 

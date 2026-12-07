@@ -21,9 +21,9 @@ class UpdateControllerTest {
 
     private fun payload(version: String) = """
         {"tag_name":"v$version","body":"notes","draft":false,"prerelease":false,
-         "html_url":"https://github.com/m-salehi-v/mrowser/releases/tag/v$version",
+         "html_url":"https://github.com/abiqnurmagedov17/mrowserX/releases/tag/v$version",
          "assets":[{"name":"app-release.apk","size":12400000,
-          "browser_download_url":"https://github.com/m-salehi-v/mrowser/releases/download/v$version/app-release.apk"}]}
+          "browser_download_url":"https://github.com/abiqnurmagedov17/mrowserX/releases/download/v$version/app-release.apk"}]}
     """.trimIndent()
 
     private fun controller(
@@ -120,6 +120,39 @@ class UpdateControllerTest {
         val store = FakeStore(UpdateState(lastCheckedAt = now, release = cached))
         val c = controller(store, installed = "1.4.0", fetch = { _, _ -> FetchResult.Failed })
         assertNull(c.cachedBanner())
+    }
+
+    @Test fun `a user-asked check ignores the throttle`() {
+        val store = FakeStore(UpdateState(lastCheckedAt = now))
+        var result: UpdateController.CheckResult? = null
+        controller(store, fetch = { _, _ -> FetchResult.Body(payload("1.4.0"), null) })
+            .checkNow { result = it }
+        assertEquals("1.4.0", (result as UpdateController.CheckResult.Available).release.version)
+        assertEquals(now, store.state.lastCheckedAt)
+    }
+
+    @Test fun `a user-asked check with nothing newer says up to date`() {
+        val store = FakeStore(UpdateState(lastCheckedAt = now))
+        var result: UpdateController.CheckResult? = null
+        controller(store, fetch = { _, _ -> FetchResult.Body(payload("1.3.0"), null) })
+            .checkNow { result = it }
+        assertEquals(UpdateController.CheckResult.UpToDate, result)
+    }
+
+    @Test fun `a user-asked check that fails says so and keeps the timestamp`() {
+        val store = FakeStore(UpdateState(lastCheckedAt = now - day))
+        var result: UpdateController.CheckResult? = null
+        controller(store, fetch = { _, _ -> FetchResult.Failed }).checkNow { result = it }
+        assertEquals(UpdateController.CheckResult.Failed, result)
+        assertEquals(now - day, store.state.lastCheckedAt)
+    }
+
+    @Test fun `a user-asked not-modified check still surfaces a cached newer release`() {
+        val cached = Release("v1.4.0", "1.4.0", "", "https://github.com/a/a.apk", 1, "https://x.test")
+        val store = FakeStore(UpdateState(lastCheckedAt = now, etag = "W/\"e1\"", release = cached))
+        var result: UpdateController.CheckResult? = null
+        controller(store, fetch = { _, _ -> FetchResult.NotModified }).checkNow { result = it }
+        assertEquals(cached, (result as UpdateController.CheckResult.Available).release)
     }
 
     @Test fun `the result is delivered through the main hop`() {

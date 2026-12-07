@@ -15,9 +15,14 @@ class FavoritesBackupTest {
 
     @Test fun `export is wrapped so a wrong file is detectable`() {
         val json = org.json.JSONObject(FavoritesBackup.toJson(listOf(a)))
-        assertEquals("mrowser", json.getString("app"))
+        assertEquals("mrowserX", json.getString("app"))
         assertEquals(1, json.getInt("version"))
         assertEquals(1, json.getJSONArray("favorites").length())
+    }
+
+    @Test fun `an export from before the rename still imports`() {
+        val legacy = """{"app":"mrowser","version":1,"favorites":[{"title":"A","url":"https://a.net"}]}"""
+        assertEquals(listOf(a), FavoritesBackup.parse(legacy)?.favorites)
     }
 
     @Test fun `an empty export round trips to an empty list`() {

@@ -15,7 +15,7 @@ import java.net.URL
 object ReleaseFetcher {
 
     const val LATEST_RELEASE_URL =
-        "https://api.github.com/repos/m-salehi-v/mrowser/releases/latest"
+        "https://api.github.com/repos/abiqnurmagedov17/mrowserX/releases/latest"
 
     private const val TAG = "ReleaseFetcher"
     private const val TIMEOUT_MS = 15_000
@@ -27,7 +27,7 @@ object ReleaseFetcher {
             readTimeout = TIMEOUT_MS
             instanceFollowRedirects = true
             // Not optional: GitHub answers 403 to an API request that sends no User-Agent.
-            setRequestProperty("User-Agent", "mrowser/$installedVersion")
+            setRequestProperty("User-Agent", "mrowserX/$installedVersion")
             setRequestProperty("Accept", "application/vnd.github+json")
             // A 304 costs no rate-limit quota, which is what keeps a whole NAT'd neighbourhood
             // of users under the 60-per-hour unauthenticated limit.

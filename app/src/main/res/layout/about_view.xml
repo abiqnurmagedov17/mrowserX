@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The About screen: what the app is, its version, and the fork / upstream source links.
+     Reached from the Settings overlay's About row; BACK returns there. The two link rows are
+     settings rows, so they take the D-pad like every other row; the text above them is not
+     focusable. Scrolls, as Settings does, in case a small TV crops the text. -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/surface"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="32dp">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingBottom="14dp"
+            android:text="@string/about_title"
+            android:textColor="@color/on_surface"
+            android:textSize="28sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/aboutVersion"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingBottom="16dp"
+            android:textColor="@color/text_secondary"
+            android:textSize="16sp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingBottom="14dp"
+            android:lineSpacingMultiplier="1.25"
+            android:text="@string/about_description"
+            android:textColor="@color/text_primary"
+            android:textSize="17sp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingBottom="20dp"
+            android:lineSpacingMultiplier="1.25"
+            android:text="@string/about_fork_note"
+            android:textColor="@color/text_primary"
+            android:textSize="17sp" />
+
+        <LinearLayout
+            android:id="@+id/aboutForkRow"
+            style="@style/Widget.Mrowser.SettingsRow">
+
+            <TextView
+                style="@style/Mrowser.SettingsLabel"
+                android:text="@string/about_fork_title" />
+
+            <TextView
+                style="@style/Mrowser.SettingsValue"
+                android:text="github.com/abiqnurmagedov17/mrowserX" />
+        </LinearLayout>
+        <LinearLayout
+            android:id="@+id/aboutUpstreamRow"
+            style="@style/Widget.Mrowser.SettingsRow">
+
+            <TextView
+                style="@style/Mrowser.SettingsLabel"
+                android:text="@string/about_upstream_title" />
+
+            <TextView
+                style="@style/Mrowser.SettingsValue"
+                android:text="github.com/m-salehi-v/mrowser" />
+        </LinearLayout>
+
+        <TextView
+            style="@style/Mrowser.SettingsSection"
+            android:text="@string/about_updates_title" />
+
+        <TextView
+            android:id="@+id/aboutUpdateStatus"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingBottom="10dp"
+            android:textColor="@color/text_secondary"
+            android:textSize="16sp"
+            android:visibility="gone" />
+
+        <LinearLayout
+            android:id="@+id/aboutUpdateRow"
+            style="@style/Widget.Mrowser.SettingsRow">
+
+            <TextView
+                style="@style/Mrowser.SettingsLabel"
+                android:text="@string/about_check_updates" />
+
+            <TextView
+                style="@style/Mrowser.SettingsValue" />
+        </LinearLayout>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="14dp"
+            android:text="@string/about_license"
+            android:textColor="@color/text_dim"
+            android:textSize="14sp" />
+    </LinearLayout>
+</ScrollView>

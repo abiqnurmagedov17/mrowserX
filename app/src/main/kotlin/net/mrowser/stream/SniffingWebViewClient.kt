@@ -133,7 +133,7 @@ class SniffingWebViewClient(
         if (refuseIfListed(target)) return true
         // A redirect keeps its click's gesture flag; counting it as a fresh click would let a
         // redirect ping-pong between a desktop and a mobile site switch (and reload) forever.
-        if (userAgentGate(target, request.hasGesture() && !request.isRedirect)) return true
+        if (userAgentGate(target, isFreshGesture(request))) return true
         // Not consumed and not refused: the page really is about to navigate. This is the
         // earliest signal of a click; onPageStarted waits for the server.
         starting(target)
@@ -155,6 +155,18 @@ class SniffingWebViewClient(
         if (userAgentGate(target, false)) return true
         starting(target)
         return false
+    }
+
+    /**
+     * A click of the user's own, as opposed to a server redirect carrying the click's
+     * gesture flag. `isRedirect` is API 24; on API 23 the two cannot be told apart in
+     * this overload (and calling it there would throw), so — exactly as the legacy
+     * overload below — no gesture is claimed and the cursor's page tap resets the
+     * User-Agent guard instead.
+     */
+    private fun isFreshGesture(request: WebResourceRequest): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return false
+        return request.hasGesture() && !request.isRedirect
     }
 
     /** @return true when mrowser took the navigation and the WebView must not load it. */

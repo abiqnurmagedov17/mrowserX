@@ -8,7 +8,13 @@ import java.util.concurrent.Executors
 class JsonFavoritesStore(private val file: File) : FavoritesRepository {
 
     private var items: List<Favorite> =
-        if (file.exists()) FavoritesJson.fromJson(file.readText()) else emptyList()
+        // As in JsonSettingsStore: an unreadable file reads as empty rather than
+        // crashing startup; the next change rewrites it whole anyway.
+        if (file.exists()) {
+            runCatching { FavoritesJson.fromJson(file.readText()) }.getOrDefault(emptyList())
+        } else {
+            emptyList()
+        }
 
     private val io = Executors.newSingleThreadExecutor()
 

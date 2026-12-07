@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The home settings button's circle, with exactly the pills' focus language (pill_bg):
+     the control fill at rest, a white fill while focused or pressed. Declared as a state
+     selector of its own — the shared circle_bg has no pressed state and is also the error
+     screen's disc, which must not change. The glyph's colour is the matching state list,
+     @color/settings_icon_tint, so focused means white circle + dark gear, like a pill. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_focused="true">
+        <shape android:shape="oval">
+            <solid android:color="@color/focus_fill" />
+        </shape>
+    </item>
+    <item android:state_pressed="true">
+        <shape android:shape="oval">
+            <solid android:color="@color/focus_fill" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="oval">
+            <solid android:color="@color/control" />
+        </shape>
+    </item>
+</selector>

@@ -2,6 +2,7 @@ package net.mrowser.player
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.Context
 import android.content.res.ColorStateList
 import android.net.Uri
 import android.os.Bundle
@@ -26,8 +27,8 @@ import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DefaultDataSource
-import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
@@ -35,11 +36,13 @@ import androidx.media3.ui.PlayerView
 import androidx.media3.ui.SubtitleView
 import androidx.media3.ui.TrackSelectionDialogBuilder
 import net.mrowser.R
+import net.mrowser.data.AppLanguage
 import net.mrowser.data.JsonSettingsStore
 import net.mrowser.data.SettingsRepository
 import net.mrowser.stream.MediaMimeType
 import net.mrowser.stream.PlaybackRequest
 import java.io.File
+import okhttp3.OkHttpClient
 
 @OptIn(UnstableApi::class)
 class PlayerActivity : Activity() {
@@ -59,6 +62,13 @@ class PlayerActivity : Activity() {
     private var originalModeId = 0
     private var requestedModeId = 0
 
+    /** The same display language as the browser's: the track dialogs and toasts here are
+     *  this app's UI too. Read from the settings file, as in MainActivity. */
+    override fun attachBaseContext(newBase: Context) {
+        val stored = JsonSettingsStore(File(newBase.filesDir, "settings.json"))
+        super.attachBaseContext(AppLanguage.wrap(newBase, stored.get().language))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.player_activity)
@@ -77,9 +87,13 @@ class PlayerActivity : Activity() {
         // blanket on every request: a session cookie scoped to the stream host must never
         // ride along to a different CDN/key/redirect host (cross-host session-cookie leak).
         val baseHeaders = request.headers.filterKeys { !it.equals("Cookie", ignoreCase = true) }
-        val httpFactory = DefaultHttpDataSource.Factory()
+        // The player's HTTP goes through OkHttp (the media3 source that takes one):
+        // host names resolve through the system resolver, as everywhere else in the app.
+        // OkHttp follows redirects — across protocols too — by default, as the old
+        // DefaultHttpDataSource factory was told to.
+        val httpClient = OkHttpClient()
+        val httpFactory = OkHttpDataSource.Factory(httpClient)
             .setDefaultRequestProperties(baseHeaders)
-            .setAllowCrossProtocolRedirects(true)
         val cookieManager = CookieManager.getInstance()
         val dataSourceFactory = ResolvingDataSource.Factory(httpFactory) { dataSpec ->
             val cookie = cookieManager.getCookie(dataSpec.uri.toString())

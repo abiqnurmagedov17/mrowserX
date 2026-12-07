@@ -70,6 +70,12 @@ class HomeView @JvmOverloads constructor(
         findViewById<Button>(R.id.homeHistoryButton).setOnClickListener { onHistory() }
         downloadsButton = findViewById(R.id.homeDownloadsButton)
         downloadsButton.setOnClickListener { onDownloads() }
+        // The settings button's focus look is fully declarative, like the pills': its
+        // background (@drawable/settings_circle_bg) turns white on the focused/pressed
+        // state and its glyph tint (@color/settings_icon_tint) turns dark on the same
+        // states. A hand-driven tint swap lived here before and fought the XML tint —
+        // it replaced the state list with a single colour and left the gear dark on the
+        // dark resting circle — so nothing in code touches this button's tint any more.
         findViewById<ImageButton>(R.id.homeSettingsButton).setOnClickListener { onSettings() }
         updateButton = findViewById(R.id.homeUpdateButton)
         updateButton.setOnClickListener { pendingUpdate?.let { release -> onUpdate(release) } }

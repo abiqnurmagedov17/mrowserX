@@ -2,9 +2,9 @@ package net.mrowser.web
 
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
+import android.graphics.drawable.Drawable
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -47,6 +47,10 @@ class CursorLayout @JvmOverloads constructor(
     var downloadChip: android.view.View? = null
     var onDownloadChipClick: () -> Unit = {}
 
+    /** The chrome bar's show-tab; OK over it brings the bar back (see ChromeController). */
+    var chromeTab: android.view.View? = null
+    var onChromeTabClick: () -> Unit = {}
+
     /** The user clicked on the page itself (not a chip), after the click is dispatched. */
     var onPageTap: () -> Unit = {}
 
@@ -54,12 +58,20 @@ class CursorLayout @JvmOverloads constructor(
     var onHistoryBack: () -> Unit = {}
 
     private val density = resources.displayMetrics.density
-    private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#E50914") }
-    private val outlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = 2f * density
-        color = Color.parseColor("#CCFFFFFF")
-    }
+
+    /** The cursor is a PC pointer now, not the old red dot: an arrow, and a pointer hand
+     *  while OK is held down (the press that becomes the click). Loaded once; drawn in
+     *  [dispatchDraw] with the hotspot (the arrow's tip / the fingertip) on the point. */
+    private val arrowDrawable: Drawable? = context.getDrawable(R.drawable.ic_cursor_arrow)
+    private val handDrawable: Drawable? = context.getDrawable(R.drawable.ic_cursor_hand)
+
+    /** True between OK's press and its release; selects the hand cursor. */
+    private var pressing = false
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
 
     /**
      * A page is loading: the cursor wears a spinning ring (CURSOR mode only). Setting it
@@ -102,13 +114,15 @@ class CursorLayout @JvmOverloads constructor(
         if (event.keyCode == KeyEvent.KEYCODE_BACK) return handleBackKey(event)
         if (event.keyCode == KeyEvent.KEYCODE_MENU) {
             if (event.action == KeyEvent.ACTION_UP) {
-                if (chrome.isVisible) chrome.onPageInteracted() else chrome.requestReveal(atTop = true)
+                // MENU is the user's own toggle: up goes away (the tab stays), away comes back.
+                if (chrome.isVisible) chrome.hideByUser() else chrome.requestReveal(atTop = true)
             }
             return true
         }
-        // While the bar is up it takes the keys: let focus search move through its buttons
-        // and the URL field instead of driving the cursor.
-        if (chrome.isVisible) return super.dispatchKeyEvent(event)
+        // While the bar holds focus it takes the keys: let focus search move through its
+        // buttons and the URL field instead of driving the cursor. A bar merely resting
+        // on screen (the page holds focus) takes nothing — the cursor keeps the D-pad.
+        if (chrome.isEngaged) return super.dispatchKeyEvent(event)
 
         when (event.keyCode) {
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> return handleOk(event)
@@ -139,16 +153,22 @@ class CursorLayout @JvmOverloads constructor(
         when (event.action) {
             KeyEvent.ACTION_DOWN -> if (!okDown) {
                 okDown = true
+                pressing = true
                 longPressed = false
                 longPressHandler.postDelayed(longPress, LONG_PRESS_MS)
             }
             KeyEvent.ACTION_UP -> {
                 okDown = false
+                pressing = false
                 longPressHandler.removeCallbacks(longPress)
                 if (!longPressed) {
                     when {
+                        chipContains(chromeTab, cursor.x, cursor.y) -> onChromeTabClick()
                         chipContains(playChip, cursor.x, cursor.y) -> onChipClick()
                         chipContains(downloadChip, cursor.x, cursor.y) -> onDownloadChipClick()
+                        // A tap on the resting bar engages it instead of tapping the page
+                        // showing through underneath it.
+                        chrome.containsPoint(cursor.x, cursor.y) -> chrome.engage()
                         else -> {
                             cursor.tap()
                             onPageTap()
@@ -173,7 +193,7 @@ class CursorLayout @JvmOverloads constructor(
      * applier: it owns the timer, the flags, and the BACK chain.
      */
     private fun handleBackKey(event: KeyEvent): Boolean {
-        when (BackGesture.decide(event.action, backDown, backLongPressed, chrome.isVisible)) {
+        when (BackGesture.decide(event.action, backDown, backLongPressed, chrome.isEngaged)) {
             BackGesture.Decision.ArmLongPress -> {
                 backDown = true
                 backLongPressed = false
@@ -199,7 +219,9 @@ class CursorLayout @JvmOverloads constructor(
 
     private fun handleBack(): Boolean {
         if (onBack()) return true
-        if (chrome.isVisible) { chrome.onPageInteracted(); return true }
+        // BACK from an engaged bar returns focus to the page; the bar itself stays up —
+        // putting it away is the hide button's / MENU's job, never BACK's.
+        if (chrome.isEngaged) { chrome.releaseFocus(); return true }
         if (webView.canGoBack()) {
             onHistoryBack()
             webView.goBack()
@@ -214,9 +236,7 @@ class CursorLayout @JvmOverloads constructor(
     override fun dispatchDraw(canvas: Canvas) {
         super.dispatchDraw(canvas)
         if (cursor.mode == CursorController.Mode.CURSOR) {
-            val r = 10f * density
-            canvas.drawCircle(cursor.x, cursor.y, r, dotPaint)
-            canvas.drawCircle(cursor.x, cursor.y, r, outlinePaint)
+            drawCursor(canvas)
             if (busy && isAttachedToWindow) {
                 val ring = BUSY_RADIUS_DP * density
                 busyBounds.set(cursor.x - ring, cursor.y - ring, cursor.x + ring, cursor.y + ring)
@@ -227,8 +247,27 @@ class CursorLayout @JvmOverloads constructor(
         }
     }
 
+    /** The pointer at the cursor's point: the hand while OK is down, the arrow otherwise.
+     *  Each drawable's bounds are offset so its hotspot — the arrow's tip (5, 1.8 of 24) or
+     *  the fingertip (9, 2.8 of 24) — lands exactly on the point the click goes to. */
+    private fun drawCursor(canvas: Canvas) {
+        val size = (CURSOR_SIZE_DP * density).toInt()
+        val drawable = (if (pressing) handDrawable else arrowDrawable) ?: return
+        val hotspotX = size * (if (pressing) HAND_HOTSPOT_X else ARROW_HOTSPOT_X)
+        val hotspotY = size * (if (pressing) HAND_HOTSPOT_Y else ARROW_HOTSPOT_Y)
+        val left = (cursor.x - hotspotX).toInt()
+        val top = (cursor.y - hotspotY).toInt()
+        drawable.setBounds(left, top, left + size, top + size)
+        drawable.draw(canvas)
+    }
+
     companion object {
         const val LONG_PRESS_MS = 500L
+        private const val CURSOR_SIZE_DP = 30f
+        private const val ARROW_HOTSPOT_X = 5f / 24f
+        private const val ARROW_HOTSPOT_Y = 1.8f / 24f
+        private const val HAND_HOTSPOT_X = 9f / 24f
+        private const val HAND_HOTSPOT_Y = 2.8f / 24f
         private const val BUSY_RADIUS_DP = 18f
         private const val BUSY_STROKE_DP = 3f
         private const val BUSY_PERIOD_MS = 900L

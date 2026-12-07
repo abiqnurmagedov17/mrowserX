@@ -9,7 +9,7 @@ import org.json.JSONTokener
 /**
  * Pure: the export/import file format for favorites (issue #48).
  *
- * The export wraps [FavoritesJson]'s array in `{"app":"mrowser","version":1,"favorites":[…]}` so
+ * The export wraps [FavoritesJson]'s array in `{"app":"mrowserX","version":1,"favorites":[…]}` so
  * a wrong file is detectable; import also takes a bare array, which is exactly the app's own
  * `favorites.json`. Unlike [FavoritesJson.fromJson], parsing is per entry — one bad entry is
  * skipped, not the whole file — and only `http`/`https` urls survive: the file came from outside
@@ -18,10 +18,13 @@ import org.json.JSONTokener
  */
 object FavoritesBackup {
 
-    const val FILE_NAME = "mrowser-favorites.json"
+    const val FILE_NAME = "mrowserX-favorites.json"
     const val MIME = "application/json"
 
-    private const val APP = "mrowser"
+    private const val APP = "mrowserX"
+
+    /** Exports written before the mrowserX rename; still accepted on import. */
+    private const val LEGACY_APP = "mrowser"
     private const val VERSION = 1
 
     /** Where an imported file came from: this app's own export, or a browser's bookmarks.html. */
@@ -78,7 +81,8 @@ object FavoritesBackup {
         val entries = when (root) {
             is JSONArray -> root
             is JSONObject ->
-                if (root.opt("app") == APP) root.opt("favorites") as? JSONArray ?: return null
+                if (root.opt("app") == APP || root.opt("app") == LEGACY_APP)
+                    root.opt("favorites") as? JSONArray ?: return null
                 else return null
             else -> return null
         }

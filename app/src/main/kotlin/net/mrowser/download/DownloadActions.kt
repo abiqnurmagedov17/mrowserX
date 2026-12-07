@@ -5,7 +5,7 @@ enum class DownloadKind { VIDEO, APK, OTHER }
 /** What OK does on a row. */
 enum class Primary { PLAY, INSTALL, OPEN, RETRY, OPTIONS }
 
-enum class DownloadOption { PRIMARY, CANCEL, DELETE_FILE, REMOVE_FROM_LIST, COPY_LINK }
+enum class DownloadOption { PRIMARY, CANCEL, DELETE_FILE, REMOVE_FROM_LIST, COPY_LINK, PAUSE, RESUME }
 
 sealed interface DownloadEffect {
     /** Hide these ids from the list; the file and the manager entry stay. */
@@ -17,6 +17,12 @@ sealed interface DownloadEffect {
     data class Run(val primary: Primary) : DownloadEffect
 
     data class CopyLink(val url: String) : DownloadEffect
+
+    /** Engine only: stop the workers, keep the partial file and the saved plan. */
+    data class Pause(val id: Long) : DownloadEffect
+
+    /** Engine only: continue a paused download from its saved plan. */
+    data class Resume(val id: Long) : DownloadEffect
 }
 
 /** Row semantics of the download list. Pure. */
@@ -55,6 +61,13 @@ object DownloadActions {
         return buildList {
             // A failed download usually leaves no file, so Retry must not depend on one.
             if (failed || (finished && !fileMissing)) add(DownloadOption.PRIMARY)
+            // Engine downloads pause and resume; DownloadManager's cannot be paused by hand.
+            if (info.engine && info.status == DownloadStatus.PAUSED) add(DownloadOption.RESUME)
+            if (info.engine && (info.status == DownloadStatus.RUNNING ||
+                    info.status == DownloadStatus.PENDING)
+            ) {
+                add(DownloadOption.PAUSE)
+            }
             if (info.isActive) add(DownloadOption.CANCEL)
             if (finished && !fileMissing) add(DownloadOption.DELETE_FILE)
             if (!info.isActive) add(DownloadOption.REMOVE_FROM_LIST)
@@ -72,6 +85,20 @@ object DownloadActions {
                 if (info.status == DownloadStatus.SUCCESSFUL) DownloadEffect.RemoveFromManager(info.id) else NO_OP
             DownloadOption.REMOVE_FROM_LIST -> DownloadEffect.Hide(setOf(info.id))
             DownloadOption.COPY_LINK -> DownloadEffect.CopyLink(info.url)
+            DownloadOption.PAUSE ->
+                if (info.engine && info.isActive && info.status != DownloadStatus.PAUSED) {
+                    DownloadEffect.Pause(info.id)
+                } else {
+                    NO_OP
+                }
+            DownloadOption.RESUME ->
+                if (info.engine && (info.status == DownloadStatus.PAUSED ||
+                        info.status == DownloadStatus.FAILED)
+                ) {
+                    DownloadEffect.Resume(info.id)
+                } else {
+                    NO_OP
+                }
         }
 
     /**

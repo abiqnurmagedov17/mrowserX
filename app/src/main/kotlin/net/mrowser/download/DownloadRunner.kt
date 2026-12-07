@@ -43,7 +43,14 @@ class DownloadRunner(
                 play(PlaybackRequest(uri.toString(), emptyMap(), emptyList(), info.name))
             }
             Primary.INSTALL -> if (exists(info.id)) {
-                ApkInstaller.install(activity, info.id) { toast(it) }
+                // Engine files are not DownloadManager's: install from the URI directly.
+                if (info.engine) {
+                    downloads.contentUri(info.id)?.let { uri ->
+                        ApkInstaller.install(activity, uri) { toast(it) }
+                    }
+                } else {
+                    ApkInstaller.install(activity, info.id) { toast(it) }
+                }
             }
             Primary.OPEN -> contentUriOrMissing(info.id)?.let { uri -> open(uri, info.mimeType) }
             Primary.RETRY -> retry(info)
@@ -65,7 +72,8 @@ class DownloadRunner(
         // The dialog may have sat open while the download moved on: decide on its state now, so a
         // Cancel download picked after it finished cannot delete the finished file. Cancel and
         // Delete file act only on a fresh answer — never on the row as it was when it opened.
-        val info = DownloadActions.stateFor(option, Downloader.query(activity, row.info.id), row.info)
+        val fresh = downloads.freshInfo(row.info.id)?.let { listOf(it) }
+        val info = DownloadActions.stateFor(option, fresh, row.info)
         if (info == null) {
             toast(R.string.download_check_failed)
             return
@@ -78,6 +86,8 @@ class DownloadRunner(
                 if (option == DownloadOption.DELETE_FILE) confirmDelete(info, effect.id)
                 else downloads.remove(effect.id)
             is DownloadEffect.CopyLink -> copyLink(effect.url)
+            is DownloadEffect.Pause -> downloads.pause(effect.id)
+            is DownloadEffect.Resume -> downloads.resume(effect.id)
         }
     }
 
@@ -131,7 +141,7 @@ class DownloadRunner(
 
     /** False after telling the user, and marking the row "File removed", when the file is gone. */
     private fun exists(id: Long): Boolean {
-        if (Downloader.fileExists(activity, id)) return true
+        if (downloads.fileExists(id)) return true
         toast(R.string.download_file_removed)
         downloads.markMissing(id)
         return false
@@ -139,7 +149,7 @@ class DownloadRunner(
 
     /** [exists] already needs the URI, so null here means the file is gone and the user was told. */
     private fun contentUriOrMissing(id: Long): Uri? =
-        if (exists(id)) Downloader.contentUri(activity, id) else null
+        if (exists(id)) downloads.contentUri(id) else null
 
     private fun label(option: DownloadOption, primary: Primary): CharSequence? = when (option) {
         DownloadOption.PRIMARY -> DownloadsView.actionLabel(primary)?.let(activity::getString)
@@ -152,6 +162,8 @@ class DownloadRunner(
         }
         DownloadOption.REMOVE_FROM_LIST -> activity.getString(R.string.download_remove)
         DownloadOption.COPY_LINK -> activity.getString(R.string.download_copy_link)
+        DownloadOption.PAUSE -> activity.getString(R.string.download_pause)
+        DownloadOption.RESUME -> activity.getString(R.string.download_resume)
     }
 
     private fun toast(messageRes: Int) {

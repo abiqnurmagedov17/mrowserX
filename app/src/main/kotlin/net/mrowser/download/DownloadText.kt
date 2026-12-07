@@ -20,8 +20,10 @@ object DownloadText {
      * "42% · 1.0 GB of 2.4 GB · 3.1 MB/s · about 8 min left". Nothing arrived yet is "Starting…".
      * A server that never announced a size, or sent more than it announced, gets no percent and
      * no time left; a speed below [MIN_SPEED] is left out, so no time is ever computed from it.
+     * [etaSeconds] is the engine SpeedMeter's own estimate; when it is given it wins over
+     * the one derived from [speedBps] here, so the row's time left is the meter's.
      */
-    fun progress(soFar: Long, total: Long, speedBps: Long?): String {
+    fun progress(soFar: Long, total: Long, speedBps: Long?, etaSeconds: Long? = null): String {
         if (soFar <= 0) return "Starting…"
         val sized = total > 0 && soFar <= total
         val speed = speedBps?.takeIf { it >= MIN_SPEED }
@@ -33,13 +35,20 @@ object DownloadText {
             parts += ByteSize.format(soFar)
         }
         if (speed != null) parts += "${ByteSize.format(speed)}/s"
-        if (sized && speed != null) timeLeft(total - soFar, speed)?.let { parts += it }
+        if (sized && speed != null) {
+            (etaSeconds?.let { timeLeftSeconds(it) } ?: timeLeft(total - soFar, speed))
+                ?.let { parts += it }
+        }
         return parts.joinToString(SEP)
     }
 
     fun timeLeft(remainingBytes: Long, speedBps: Long): String? {
         if (speedBps <= 0) return null
-        val secs = ceilDiv(remainingBytes.coerceAtLeast(0L), speedBps)
+        return timeLeftSeconds(ceilDiv(remainingBytes.coerceAtLeast(0L), speedBps))
+    }
+
+    /** [timeLeft]'s wording for an ETA already in seconds (the SpeedMeter's). */
+    fun timeLeftSeconds(secs: Long): String? {
         if (secs > MAX_ETA_SECONDS) return null
         if (secs < 60) return "less than a minute left"
         val mins = ceilDiv(secs, 60)
@@ -60,12 +69,26 @@ object DownloadText {
         1007 -> "no storage found"
         1008 -> "it couldn't resume"
         1009 -> "the file already exists"
+        3001 -> "the server's key changed"
+        3002 -> "the server refused the sign-in"
         in 400..599 -> "the server answered $reason"
         else -> "something went wrong"
     }
 
-    fun detail(info: DownloadInfo, host: String?, speedBps: Long?, fileMissing: Boolean, nowMs: Long): String = when {
+    fun detail(
+        info: DownloadInfo,
+        host: String?,
+        speedBps: Long?,
+        fileMissing: Boolean,
+        nowMs: Long,
+        etaSeconds: Long? = null,
+    ): String = when {
         fileMissing -> "File removed"
+        // Passwords are session-only, so an SFTP download whose process died waits for
+        // its password rather than failing: Resume asks for it again.
+        info.needsPassword -> "Needs password — Resume to enter it"
+        // A refused resume that had to start over says so while it is still fetching.
+        info.restarted && info.isActive -> "Restarted — the server would not resume it"
         info.status == DownloadStatus.FAILED -> "Failed · ${failure(info.reason)}"
         info.status == DownloadStatus.PAUSED -> when (info.reason) {
             2, 3 -> "Waiting for network"
@@ -73,7 +96,7 @@ object DownloadText {
             else -> "Paused"
         }
         info.status == DownloadStatus.PENDING -> "Waiting to start"
-        info.status == DownloadStatus.RUNNING -> progress(info.bytesSoFar, info.totalBytes, speedBps)
+        info.status == DownloadStatus.RUNNING -> progress(info.bytesSoFar, info.totalBytes, speedBps, etaSeconds)
         else -> listOf(
             ByteSize.format(if (info.totalBytes > 0) info.totalBytes else info.bytesSoFar),
             host.orEmpty(),

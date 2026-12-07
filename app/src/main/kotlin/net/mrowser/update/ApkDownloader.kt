@@ -30,7 +30,7 @@ object ApkDownloader {
 
     private const val TAG = "ApkDownloader"
 
-    fun fileName(release: Release): String = "mrowser-${release.version}.apk"
+    fun fileName(release: Release): String = "mrowserX-${release.version}.apk"
 
     /** The download id, or null when it could not be started — caller shows the manual route. */
     fun enqueue(activity: Activity, release: Release): Long? {

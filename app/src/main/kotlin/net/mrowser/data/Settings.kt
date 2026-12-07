@@ -24,6 +24,21 @@ data class Settings(
     val matchResolution: Boolean = false,
     /** The engine the URL bar sends free text (anything that is not a web address) to. */
     val searchEngine: SearchEngine = SearchEngine.DEFAULT,
+    /** The app's display language: an [AppLanguage] code, or [AppLanguage.SYSTEM] to
+     *  follow the device. Applied per activity in `attachBaseContext`. */
+    val language: String = AppLanguage.SYSTEM,
+    /**
+     * The user's own choice about the floating address bar while browsing: true means
+     * they hid it (only the small show-tab remains), false means it stays up. It never
+     * hides itself — see net.mrowser.web.ChromeVisibility.
+     */
+    val chromeBarHidden: Boolean = false,
+    /**
+     * How many parallel Range connections the download engine opens per file
+     * (net.mrowser.download.engine). One of [DOWNLOAD_THREAD_CHOICES]; anything else a
+     * hand-edited settings file holds is snapped back to the default when read.
+     */
+    val downloadThreads: Int = DEFAULT_DOWNLOAD_THREADS,
     /** Ask sites for their desktop layout (a desktop User-Agent) unless a site says otherwise. */
     val desktopByDefault: Boolean = false,
     /** Sites whose choice differs from [desktopByDefault], by registrable domain; true = desktop. */
@@ -34,4 +49,15 @@ data class Settings(
     val seeded: Boolean = false,
     /** Internal bookkeeping, not a user preference: hold-BACK hint shown once. */
     val navHintShown: Boolean = false
-)
+) {
+    companion object {
+        const val DEFAULT_DOWNLOAD_THREADS = 4
+
+        /** The choices the Download threads picker offers. */
+        val DOWNLOAD_THREAD_CHOICES = listOf(1, 2, 4, 8)
+
+        /** A stored thread count snapped to a choice; anything unlisted reads as the default. */
+        fun snapDownloadThreads(value: Int): Int =
+            if (value in DOWNLOAD_THREAD_CHOICES) value else DEFAULT_DOWNLOAD_THREADS
+    }
+}

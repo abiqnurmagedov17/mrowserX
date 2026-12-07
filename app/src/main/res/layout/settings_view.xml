@@ -121,6 +121,18 @@
                 style="@style/Mrowser.SettingsValue" />
         </LinearLayout>
         <LinearLayout
+            android:id="@+id/settingsLanguageRow"
+            style="@style/Widget.Mrowser.SettingsRow">
+
+            <TextView
+                style="@style/Mrowser.SettingsLabel"
+                android:text="@string/language_title" />
+
+            <TextView
+                android:id="@+id/settingsLanguageValue"
+                style="@style/Mrowser.SettingsValue" />
+        </LinearLayout>
+        <LinearLayout
             android:id="@+id/settingsListsRow"
             style="@style/Widget.Mrowser.SettingsRow">
 
@@ -130,6 +142,21 @@
 
             <TextView
                 android:id="@+id/settingsListsValue"
+                style="@style/Mrowser.SettingsValue" />
+        </LinearLayout>
+        <TextView
+            style="@style/Mrowser.SettingsSection"
+            android:text="@string/settings_section_downloads" />
+        <LinearLayout
+            android:id="@+id/settingsThreadsRow"
+            style="@style/Widget.Mrowser.SettingsRow">
+
+            <TextView
+                style="@style/Mrowser.SettingsLabel"
+                android:text="@string/download_threads_title" />
+
+            <TextView
+                android:id="@+id/settingsThreadsValue"
                 style="@style/Mrowser.SettingsValue" />
         </LinearLayout>
         <TextView
@@ -158,6 +185,21 @@
             <TextView
                 style="@style/Mrowser.SettingsValue"
                 android:drawablePadding="0dp" />
+        </LinearLayout>
+        <TextView
+            style="@style/Mrowser.SettingsSection"
+            android:text="@string/settings_section_about" />
+        <LinearLayout
+            android:id="@+id/settingsAboutRow"
+            style="@style/Widget.Mrowser.SettingsRow">
+
+            <TextView
+                style="@style/Mrowser.SettingsLabel"
+                android:text="@string/about_title" />
+
+            <TextView
+                android:id="@+id/settingsAboutValue"
+                style="@style/Mrowser.SettingsValue" />
         </LinearLayout>
     </LinearLayout>
 </ScrollView>

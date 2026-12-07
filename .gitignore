@@ -19,6 +19,10 @@ local.properties
 *.keystore
 *.jks
 keystore.properties
+keystore/
+
+# Locally built release artifacts (published via GitHub Releases, not git)
+builds/
 
 # Agent scratch (ledgers, task briefs, review packages)
 .superpowers/

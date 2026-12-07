@@ -20,8 +20,8 @@ android {
         applicationId = "net.mrowser"
         minSdk = 23
         targetSdk = 34
-        versionCode = 10
-        versionName = "1.5.0"
+        versionCode = 11
+        versionName = "1.6.0"
     }
 
     signingConfigs {
@@ -46,6 +46,15 @@ android {
         }
     }
 
+    // The in-app language picker (AppLanguage) switches locales at runtime, so a
+    // bundle must ship every language in the base module rather than splitting them
+    // out for on-demand download — mrowserX is sideloaded as a full APK anyway.
+    bundle {
+        language {
+            enableSplit = false
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -63,6 +72,9 @@ dependencies {
     implementation(libs.media3.exoplayer.hls)
     implementation(libs.media3.exoplayer.dash)
     implementation(libs.media3.ui)
+    implementation(libs.media3.datasource.okhttp)
+    implementation(libs.okhttp)
+    implementation(libs.sshj)
     testImplementation(libs.junit)
     testImplementation(libs.json)
 }

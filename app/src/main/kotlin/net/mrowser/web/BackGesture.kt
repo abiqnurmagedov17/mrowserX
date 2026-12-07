@@ -24,8 +24,9 @@ object BackGesture {
         /** First ACTION_DOWN with the bar hidden: begin the gesture and arm the long-press timer. */
         ArmLongPress,
 
-        /** First ACTION_DOWN with the bar already up: begin the gesture, but leave the timer
-         *  unarmed — BACK keeps its "close the bar" meaning for as long as it's showing. */
+        /** First ACTION_DOWN with the bar engaged (up and holding focus): begin the
+         *  gesture, but leave the timer unarmed — BACK keeps its "return focus to the
+         *  page" meaning for as long as the bar holds focus. */
         BeginWithoutArming,
 
         /** Nothing to do: an auto-repeat ACTION_DOWN while the key is still held, or an
@@ -45,7 +46,8 @@ object BackGesture {
      * @param action the raw key action ([ACTION_DOWN] / [ACTION_UP]).
      * @param alreadyDown true if a BACK gesture is already in progress.
      * @param longPressed true if this gesture's long-press already fired *and was accepted*.
-     * @param barVisible true if the chrome bar is currently showing.
+     * @param barVisible true if the chrome bar is currently engaged (showing and
+     * holding focus). A bar resting on screen without focus arms the hold as usual.
      */
     fun decide(action: Int, alreadyDown: Boolean, longPressed: Boolean, barVisible: Boolean): Decision =
         when (action) {

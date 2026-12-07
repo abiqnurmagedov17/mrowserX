@@ -168,16 +168,53 @@
                 android:src="@drawable/ic_download"
                 android:contentDescription="@string/downloads" />
 
-            <!-- The page menu (Desktop site, Zoom): the bar's last control, so its RIGHT pins. -->
+            <!-- The page menu (Desktop site, Zoom). -->
             <ImageButton
                 android:id="@+id/moreButton"
                 style="@style/Widget.Mrowser.BarIcon"
-                android:nextFocusRight="@id/moreButton"
                 android:nextFocusUp="@id/moreButton"
                 android:nextFocusDown="@id/moreButton"
                 android:src="@drawable/ic_more"
                 android:contentDescription="@string/page_menu" />
+
+            <!-- Put the bar away: the bar's last control, so its RIGHT pins. The bar never
+                 hides itself; this (or MENU) is the only way it goes, and the show-tab
+                 below is how it comes back. -->
+            <ImageButton
+                android:id="@+id/hideBarButton"
+                style="@style/Widget.Mrowser.BarIcon"
+                android:nextFocusRight="@id/hideBarButton"
+                android:nextFocusUp="@id/hideBarButton"
+                android:nextFocusDown="@id/hideBarButton"
+                android:src="@drawable/ic_chevron_up"
+                android:contentDescription="@string/chrome_hide_bar" />
         </LinearLayout>
+
+        <!-- The show-tab: all that remains of the bar while the user has it put away. It
+             hangs from the top edge, always visible while browsing (the overlays cover
+             it), focusable for the D-pad and hit-tested for the cursor by CursorLayout.
+             Activating it brings the bar back for good. -->
+        <FrameLayout
+            android:id="@+id/chromeTab"
+            android:layout_width="76dp"
+            android:layout_height="28dp"
+            android:layout_gravity="top|center_horizontal"
+            android:background="@drawable/chrome_tab_bg"
+            android:elevation="10dp"
+            android:focusable="true"
+            android:clickable="true"
+            android:contentDescription="@string/chrome_show_bar"
+            android:visibility="gone">
+
+            <ImageView
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:layout_gravity="center"
+                android:duplicateParentState="true"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_chevron_down"
+                android:tint="@color/bar_icon_tint" />
+        </FrameLayout>
 
         <!-- A capsule with an accent play button; CursorLayout hit-tests its bounds for OK. -->
         <TextView
@@ -274,6 +311,12 @@
 
     <net.mrowser.home.SettingsView
         android:id="@+id/settingsView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
+
+    <net.mrowser.home.AboutView
+        android:id="@+id/aboutView"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:visibility="gone" />

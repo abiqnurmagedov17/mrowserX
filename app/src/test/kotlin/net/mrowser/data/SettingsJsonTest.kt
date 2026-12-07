@@ -132,4 +132,32 @@ class SettingsJsonTest {
         mapOf("a.example" to true),
         SettingsJson.fromJson("""{"desktopOverride":{"a.example":true,"b.example":"yes"}}""").desktopOverride
     )
+
+    @Test fun `round trips the language and chrome bar fields`() {
+        val s = Settings(language = "in", chromeBarHidden = true)
+        assertEquals(s, SettingsJson.fromJson(SettingsJson.toJson(s)))
+        val json = SettingsJson.toJson(s)
+        assertTrue(json.contains("\"language\":\"in\""))
+        assertTrue(json.contains("\"chromeBarHidden\":true"))
+    }
+
+    @Test fun `a stale DNS picker key from a removed feature is ignored`() {
+        // Settings files written while the DNS picker existed carry its keys; the parser
+        // never reads them, and the rest of the file still applies (the v4 pattern).
+        val s = SettingsJson.fromJson(
+            """{"dnsProvider":"CLOUDFLARE","customDnsAddress":"1.1.1.1","language":"de"}"""
+        )
+        assertEquals(Settings(language = "de"), s)
+    }
+
+    @Test fun `an unknown language code falls back to the system default`() {
+        val s = SettingsJson.fromJson("""{"language":"xx"}""")
+        assertEquals(AppLanguage.SYSTEM, s.language)
+    }
+
+    @Test fun `language and chrome bar default for a pre-upgrade file`() {
+        val s = SettingsJson.fromJson("""{"autoOpenPlayer":true}""")
+        assertEquals(AppLanguage.SYSTEM, s.language)
+        assertFalse(s.chromeBarHidden)
+    }
 }

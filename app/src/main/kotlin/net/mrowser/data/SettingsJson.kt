@@ -19,6 +19,9 @@ object SettingsJson {
             .put("matchFrameRate", settings.matchFrameRate)
             .put("matchResolution", settings.matchResolution)
             .put("searchEngine", settings.searchEngine.id)
+            .put("language", settings.language)
+            .put("chromeBarHidden", settings.chromeBarHidden)
+            .put("downloadThreads", settings.downloadThreads)
             .put("desktopByDefault", settings.desktopByDefault)
             .put("desktopOverride", JSONObject(settings.desktopOverride.toSortedMap()))
             .put("zoomBySite", JSONObject(settings.zoomBySite.toSortedMap()))
@@ -39,7 +42,19 @@ object SettingsJson {
                 adsAllowedOn = stringSet(o.optJSONArray("adsAllowedOn")) ?: defaults.adsAllowedOn,
                 matchFrameRate = o.optBoolean("matchFrameRate", defaults.matchFrameRate),
                 matchResolution = o.optBoolean("matchResolution", defaults.matchResolution),
-                searchEngine = SearchEngine.fromId(o.optString("searchEngine", null)),
+                // "" for a missing key: fromId reads it as the default, exactly as
+                // it read the null this used to pass (and without the type warning).
+                searchEngine = SearchEngine.fromId(o.optString("searchEngine", "")),
+                // A settings file from before the DNS picker was removed still parses:
+                // the keys it stored for that picker are simply never read.
+                language = AppLanguage.snap(
+                    if (o.has("language")) o.optString("language") else defaults.language
+                ),
+                chromeBarHidden = o.optBoolean("chromeBarHidden", defaults.chromeBarHidden),
+                downloadThreads = Settings.snapDownloadThreads(
+                    if (o.has("downloadThreads")) o.optInt("downloadThreads", defaults.downloadThreads)
+                    else defaults.downloadThreads
+                ),
                 desktopByDefault = o.optBoolean("desktopByDefault", defaults.desktopByDefault),
                 desktopOverride = desktopMap(o.optJSONObject("desktopOverride")),
                 zoomBySite = zoomMap(o.optJSONObject("zoomBySite")),

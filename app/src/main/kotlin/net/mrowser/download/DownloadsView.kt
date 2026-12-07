@@ -115,6 +115,10 @@ class DownloadsView @JvmOverloads constructor(
             }
         }
         setIfChanged(v.findViewById(R.id.rowName), model.info.name)
+        v.findViewById<ImageView>(R.id.rowLock).apply {
+            val want = if (model.info.secure) View.VISIBLE else View.GONE
+            if (visibility != want) visibility = want
+        }
         setIfChanged(v.findViewById(R.id.rowDetail), model.detail)
         v.findViewById<ProgressBar>(R.id.rowProgress).apply {
             val percent = model.progress

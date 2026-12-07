@@ -78,6 +78,7 @@ object FavoritesBackupFile {
      * time. The query only ever sees files this install created, so a same-named file from
      * elsewhere still gets a suffixed sibling — the name reported is the one actually written.
      */
+    @android.annotation.TargetApi(Build.VERSION_CODES.Q)
     private fun exportScoped(context: Context, json: String): String {
         val resolver = context.contentResolver
         val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI

@@ -8,7 +8,13 @@ import java.util.concurrent.Executors
 class JsonHistoryStore(private val file: File) : HistoryRepository {
 
     private var items: List<HistoryEntry> =
-        if (file.exists()) HistoryJson.fromJson(file.readText()) else emptyList()
+        // As in JsonSettingsStore: an unreadable file reads as empty rather than
+        // crashing startup; the next change rewrites it whole anyway.
+        if (file.exists()) {
+            runCatching { HistoryJson.fromJson(file.readText()) }.getOrDefault(emptyList())
+        } else {
+            emptyList()
+        }
 
     private val io = Executors.newSingleThreadExecutor()
 
