@@ -81,9 +81,9 @@ Added or changed in this fork:
 - **HTTPS downloads over modern TLS** (TLS 1.2/1.3) with full platform certificate
   verification, WebView session cookies forwarded to downloads that need them, and gzip
   decompression for single-stream transfers.
-- **A chrome bar that stays where you put it** — the floating in-page toolbar no longer
-  hides itself; you hide it with its own button and bring it back from the small tab that
-  remains on screen. Your choice is remembered.
+- **An address bar that stays where you put it** — the floating in-page address bar no
+  longer hides itself; you hide it with its own button and bring it back from the small
+  tab that remains on screen. Your choice is remembered.
 - **8 interface languages** — English, Bahasa Indonesia, Simplified Chinese, Japanese,
   Vietnamese, German, Korean and Spanish, switchable in Settings (or follow the system
   language).
